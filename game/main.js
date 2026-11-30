@@ -85,13 +85,13 @@ function miniToTile(ev) {
 let miniDrag = false;
 mini.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
+  if (ev.button !== 0 || ev.ctrlKey) return;   // right-click (and Ctrl+click on a Mac) is handled by "contextmenu"
   const t = miniToTile(ev);
-  if (ev.button === 2) { orderAt(t.x, t.y, null); return; }
   miniDrag = true; mini.setPointerCapture(ev.pointerId); view.lookAt(t.x, t.y);
 });
 mini.addEventListener("pointermove", (ev) => { if (miniDrag) { const t = miniToTile(ev); view.lookAt(t.x, t.y); } });
 mini.addEventListener("pointerup", () => { miniDrag = false; });
-mini.addEventListener("contextmenu", (ev) => ev.preventDefault());
+mini.addEventListener("contextmenu", (ev) => { ev.preventDefault(); if (paused) return; const t = miniToTile(ev); orderAt(t.x, t.y, null); });
 
 /* ---------- orders ---------- */
 const myUnits = () => selected().filter((e) => e.owner === 0 && isUnit(e)).map((e) => e.id);
@@ -106,7 +106,7 @@ function train(b, kind) {
 // Right-click: on an enemy attack, on berries gather, on a tree chop, on your unfinished building help, else walk.
 function orderAt(tx, ty, target) {
   const ids = myUnits();
-  if (!ids.length) return;
+  if (!ids.length) { toast("Select your units first, then right-click where they should go."); return; }
   if (target && target.owner === 1) { cmds.push({ t: "target", ids, id: target.id }); ui.marks.push({ x: tx, y: ty, t: 0, color: "#e0674f" }); return; }
   if (target && (target.kind === "berries" || target.owner === 0)) { cmds.push({ t: "target", ids, id: target.id }); ui.marks.push({ x: tx, y: ty, t: 0, color: "#e8d9a8" }); return; }
   const ix = Math.floor(tx), iy = Math.floor(ty);
@@ -118,7 +118,16 @@ function orderAt(tx, ty, target) {
 /* ---------- mouse and keyboard ---------- */
 const keys = new Set();
 let mouse = { x: 0, y: 0, in: false }, down = null;
-canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+// Right-click runs on "contextmenu": every way of right-clicking fires it (a mouse's right button, a trackpad's
+// two-finger click or tap, Ctrl+click on a Mac), while pointerdown reports some of them as a left click.
+canvas.addEventListener("contextmenu", (ev) => {
+  ev.preventDefault();
+  if (paused) return;
+  down = null; ui.box = null;
+  if (buildMode) { buildMode = null; ui.ghost = null; panelKey = ""; return; }
+  const t = view.toTile(ev.offsetX, ev.offsetY);
+  orderAt(t.x, t.y, view.pick(state, ev.offsetX, ev.offsetY, alpha()));
+});
 canvas.addEventListener("pointermove", (ev) => {
   mouse = { x: ev.offsetX, y: ev.offsetY, in: true };
   if (down && down.button === 0 && !buildMode && Math.hypot(ev.offsetX - down.x, ev.offsetY - down.y) > 6) ui.box = { x0: down.x, y0: down.y, x1: ev.offsetX, y1: ev.offsetY };
@@ -127,14 +136,10 @@ canvas.addEventListener("pointermove", (ev) => {
 canvas.addEventListener("pointerleave", () => { mouse.in = false; });
 canvas.addEventListener("pointerdown", (ev) => {
   if (paused) return;
-  canvas.focus(); canvas.setPointerCapture(ev.pointerId);
+  canvas.focus();
+  if (ev.button === 2 || (ev.button === 0 && ev.ctrlKey)) return;   // a right-click: see "contextmenu" above
+  canvas.setPointerCapture(ev.pointerId);
   down = { x: ev.offsetX, y: ev.offsetY, button: ev.button };
-  if (ev.button === 2) {
-    down = null;
-    if (buildMode) { buildMode = null; ui.ghost = null; panelKey = ""; return; }
-    const t = view.toTile(ev.offsetX, ev.offsetY);
-    orderAt(t.x, t.y, view.pick(state, ev.offsetX, ev.offsetY, alpha()));
-  }
 });
 canvas.addEventListener("pointerup", (ev) => {
   if (!down || ev.button !== down.button) return;
