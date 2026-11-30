@@ -1,0 +1,17 @@
+[
+  {
+    "id": "barracks",
+    "name": "Build a barracks",
+    "minSeconds": 20
+  },
+  {
+    "id": "army",
+    "name": "Train 5 swordsmen",
+    "minSeconds": 55
+  },
+  {
+    "id": "victory",
+    "name": "Burn every enemy building",
+    "minSeconds": 60
+  }
+]
